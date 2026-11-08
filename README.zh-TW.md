@@ -32,11 +32,11 @@ Backblaze 的規則抓得比較多，但它會對 8% 的硬碟發警告，而這
 - 大約每 5 次故障就有 1 次沒有預兆。21% 的故障在壞掉前 30 天，沒有任何錯誤指標有變化。這種故障用 SMART 抓不到。
 - 提早警告幾乎沒有代價。往前看 30 天和往前看 7 天，抓到的故障比例差不多（50% 和 47%），但警告提早了將近 3 倍。
 - 模型要定期重新訓練。三季沒重訓的模型，判斷哪顆比較危險的能力還在，但警告門檻跑掉了：誤報比上限多了 26–38%。每季用所有歷史資料重訓就能修正。
-- 用一個廠牌訓練的模型，不能直接用在另一個廠牌。只用 WDC/HGST 硬碟訓練的模型，拿去用在 Seagate 上，每 1000 顆每月誤報 424 次。把所有廠牌放在一起訓練，比每個廠牌各自訓練好。
-- 有一部分標籤可能是循環的。Backblaze 有時會在硬碟還沒壞之前就換掉它，依據正是它規則裡那 5 個指標，而這些硬碟也會被標成故障。拿掉這 5 個指標後，模型只抓到 25%，而不是 50%。所以它們確實重要，但這份資料沒辦法完全分清楚「它們能預測故障」和「故障標籤是因它們而來」。
+- 用一個廠牌訓練的模型，不能直接用在另一個廠牌。只用 WDC/HGST 硬碟訓練的模型，拿去用在 Seagate 上，每 1000 顆每月誤報 424 次。把所有廠牌放在一起訓練，比每個廠牌各自訓練好。WDC/HGST 最難：它的故障大多有前兆，模型卻只抓到 35%。加入只有 WDC/HGST 才有的指標（例如氦氣濃度）幾乎沒有幫助。原因是訊號太小：快壞的 WDC/HGST 硬碟一個月大約多 5 個壞磁區，健康的大約多 2 個；Seagate 則是大約 600 對 30。
+- 有一部分標籤可能是循環的。Backblaze 有時會在硬碟還沒壞之前就換掉它，依據正是它規則裡那 5 個指標，而這些硬碟也會被標成故障。拿掉這 5 個指標後，模型只抓到 25%，而不是 50%。所以它們確實重要。但如果 Backblaze 一看到指標大於 0 就換碟，很多故障應該會發生在第一次出現異常後的幾天內，實際上只有 3% 是這樣，大部分硬碟帶著異常指標撐了一個月以上。所以最簡單的那種循環可以排除，但「指標持續增加就換」這種情況排除不了，而那正是模型學到的訊號。
 - Ceph 內建的預測器在這裡表現較差。Ceph 是開源的儲存軟體，有自己的故障預測器。在相同誤報率下，它抓到 34% 的 14 天內故障，這個模型抓到 76%。不過 Ceph 的模型是多年前用舊硬碟訓練的，所以這主要顯示的是模型從不重訓會怎樣。
 
-完整報告：[模型比較](reports/week2.md)、[重訓、跨廠牌、漏掉的故障](reports/week3.md)、[Ceph、硬碟壽命、資料少的廠牌](reports/week3_extra.md)、[agent](reports/agent_eval.md)。
+這些結果背後的故事：[文章](writeup/article.zh-TW.md)。完整報告：[模型比較](reports/week2.md)、[重訓、跨廠牌、漏掉的故障](reports/week3.md)、[Ceph、硬碟壽命、資料少的廠牌](reports/week3_extra.md)、[標籤循環、WDC/HGST、LLM 那一步](reports/followups.md)、[agent](reports/agent_eval.md)。
 
 ## 它怎麼決定要做什麼
 
@@ -53,8 +53,8 @@ Backblaze 的規則抓得比較多，但它會對 8% 的硬碟發警告，而這
    - 風險高於 38%：現在換
 
    成本可以在 `policies/costs.yaml` 修改。
-3. 只在重要的時候問。如果風險剛好落在分界附近，模型就不確定。但如果兩個動作的成本幾乎一樣，選錯也沒什麼差別，模型就直接決定。沒有這條規則時，60 個測試案例裡有 15 個送到人工。它們幾乎都是「不用理」和「先觀察」之間的選擇，選錯的代價大約只有換一顆硬碟的 1%。加上這條規則後，60 個裡只剩 1 個送到人工。
-4. 寫報告並檢查。LLM 根據事實寫報告。報告裡每一點都要註明出自哪個事實，再由檢查程式核對數值，並標出任何在事實裡找不到的數字。30 份報告中，所有引用的數值都核對正確，也沒有找不到出處的數字。每份報告約 10 秒、約 $0.02。不過檢查程式只核對數字，推理合不合理還是要人來看，評分表在 `reports/agent_human_review.csv`。
+3. 只在重要的時候問。如果風險剛好落在分界附近，模型就不確定。但如果兩個動作的成本幾乎一樣，選錯也沒什麼差別，模型就直接決定。沒有這條規則時，60 個測試案例裡有 15 個送到人工。它們幾乎都是「不用理」和「先觀察」之間的選擇，選錯的代價大約只有換一顆硬碟的 1%。加上這條規則後，60 個裡只剩 1 個送到人工。我也直接拿 80 個靠近分界的案例問 LLM：它分辨會壞和不會壞的能力和模型差不多（AUC 0.78 對 0.80），而且它說自己有多少把握，跟它實際答對的機率沒有關係。所以 LLM 主要是用來寫報告，不是用來做決定。
+4. 寫報告並檢查。LLM 根據事實寫報告。報告裡每一點都要註明出自哪個事實，再由檢查程式核對數值，並標出任何在事實裡找不到的數字。30 份報告中，所有引用的數值都核對正確。有 4 份報告自己算出了比例（例如 70%），檢查程式把它們標了出來。每份報告約 10 秒、約 $0.03。不過檢查程式只核對數字。為了檢查推理，我請 LLM 依評分標準審查報告，根據它找到的問題修改事實的寫法，再審查一次（過程寫在[文章](writeup/article.zh-TW.md)）。這個審查只是參考，報告仍需要人來評分，材料在 `reports/agent_reports_review.md`，評分表在 `reports/agent_human_review.csv`。
 
 LLM 透過本機的 Claude Code CLI（`claude -p`）執行，走你的 Claude 訂閱，不需要 API key。預設模型是 Sonnet，可以用環境變數 `DRIVEFAIL_LLM_MODEL` 切換。
 
@@ -76,11 +76,16 @@ uv run python -m drivefail.train       # 比較規則、邏輯斯迴歸和 Light
 uv run python -m drivefail.week3       # 重訓、其他廠牌、漏掉的故障
 uv run python -m drivefail.survival    # 硬碟依年齡的壽命
 uv run python -m drivefail.transfer    # 資料很少的新廠牌
+uv run python -m drivefail.circularity           # 標籤循環檢查
+uv run python -m drivefail.features --v2          # 加上 WDC/HGST、Toshiba 才有的指標
+uv run python -m drivefail.vendor_features        # 對 WDC/HGST 有沒有幫助
 
 uv run python -m drivefail.risk        # 最終模型和每日風險快照
 uv run python -m drivefail.agent --dry-run   # 不呼叫 LLM，先試跑決策流程
 uv run python -m drivefail.agent       # 60 個決策和 30 份報告，約 $1
 uv run python -m drivefail.agent_eval
+uv run python -m drivefail.llm_tier_eval        # 拿 80 個靠近分界的案例問 LLM，約 $1
+uv run python -m drivefail.review --llm-judge     # 評分材料 + LLM 參考分數
 uv run python -m drivefail.dashboard   # 產生 docs/index.html
 uv run pytest
 ```
@@ -106,8 +111,11 @@ src/drivefail/
   risk.py                               最終模型、機率校準、規則
   evidence.py                           給 LLM 的事實和句子
   agent.py agent_eval.py                決策、報告、報告檢查
+  circularity.py vendor_features.py     標籤循環檢查、WDC/HGST 實驗
+  llm_tier_eval.py review.py            LLM 那一步值不值得、報告評分材料
   dashboard.py dashboard_template.html  dashboard 頁面
 policies/                               決策設定和成本
+writeup/                                文章（中英文）
 reports/                                結果和圖表
 scripts/                                下載資料、Ceph 評分
 tests/

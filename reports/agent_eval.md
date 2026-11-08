@@ -22,9 +22,8 @@
 ## 2. Cascade（每區抽 20 顆）
 | zone    | tier        |   cases |   failed |
 |:--------|:------------|--------:|---------:|
-| gray    | human_queue |       1 |        0 |
+| gray    | human_queue |       2 |        1 |
 | gray    | jev         |      18 |        3 |
-| gray    | llm         |       1 |        1 |
 | replace | jev         |      18 |        9 |
 | replace | llm         |       2 |        2 |
 | watch   | jev         |      20 |        6 |
@@ -33,15 +32,15 @@
 {
   "cases": 60,
   "escalated_to_llm": 4,
-  "decided_by_llm": 3,
-  "queued_for_human": 1,
-  "llm_agrees_with_model_action": 3,
+  "decided_by_llm": 2,
+  "queued_for_human": 2,
+  "llm_agrees_with_model_action": 2,
   "mean_cost_model_only": 0.2431,
-  "mean_cost_cascade": 0.2431,
+  "mean_cost_cascade": 0.2498,
   "gray_zone_cost_model_only": 0.1554,
-  "gray_zone_cost_cascade": 0.1554,
-  "judge_cost_usd_total": 0.0175,
-  "judge_latency_s_mean_when_llm": 4.2
+  "gray_zone_cost_cascade": 0.1708,
+  "judge_cost_usd_total": 0.0173,
+  "judge_latency_s_mean_when_llm": 3.5
 }
 ```
 
@@ -50,10 +49,10 @@
 | | v1 | v2 |
 |---|---|---|
 | escalated_to_llm | 20 | 4 |
-| decided_by_llm | 5 | 3 |
-| queued_for_human | 15 | 1 |
-| mean_cost_cascade | 0.2312 | 0.2431 |
-| judge_cost_usd_total | 0.2606 | 0.0175 |
+| decided_by_llm | 5 | 2 |
+| queued_for_human | 15 | 2 |
+| mean_cost_cascade | 0.2312 | 0.2498 |
+| judge_cost_usd_total | 0.2606 | 0.0173 |
 
 ## 3. 報告忠實度
 ```json
@@ -61,10 +60,10 @@
   "reports": 30,
   "mean_faithfulness_precision": 1.0,
   "reports_fully_faithful": 30,
-  "reports_with_unsupported_numbers": 0,
+  "reports_with_unsupported_numbers": 4,
   "recommendation_matches_decision": 30,
-  "mean_latency_s": 9.5,
-  "mean_cost_usd": 0.0227
+  "mean_latency_s": 10.0,
+  "mean_cost_usd": 0.0262
 }
 ```
 

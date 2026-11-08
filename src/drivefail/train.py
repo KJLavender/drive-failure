@@ -37,9 +37,10 @@ ID_COLS = ["serial_number", "date", "model", "failed", "weight",
 BB5_RE = re.compile(r"^s(" + "|".join(map(str, BACKBLAZE_FIVE)) + r")(_|$)")
 
 
-def load_split(con, start: date | None, end: date | None, holdout: bool, neg_rate: int = 1) -> pd.DataFrame:
+def load_split(con, start: date | None, end: date | None, holdout: bool, neg_rate: int = 1,
+               feats_name: str = "features.parquet") -> pd.DataFrame:
     """讀一段時間的特徵，並把標籤欄位截斷在 end 之前。"""
-    feats = DERIVED_DIR / "features.parquet"
+    feats = DERIVED_DIR / feats_name
     end_sql = f"DATE '{end}'" if end else "(SELECT max(date) + 1 FROM read_parquet('" + feats.as_posix() + "'))"
     where = [f"(hash(serial_number || ':split') % {HOLDOUT_MOD} = 0) = {str(holdout).lower()}"]
     if start:

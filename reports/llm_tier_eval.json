@@ -1,0 +1,34 @@
+{
+  "cases": 80,
+  "failed": 40,
+  "auc_model": 0.796,
+  "auc_llm": 0.784,
+  "auc_llm_minus_model_ci95": [
+    -0.045,
+    0.021
+  ],
+  "llm_cost_usd_total": 1.176,
+  "corr_llm_score_vs_model_p": 0.894,
+  "realized_cost_llm_actions": 0.3635,
+  "realized_cost_model_actions": 0.3784,
+  "llm_action_mix": {
+    "watch": 59,
+    "replace": 12,
+    "ignore": 9
+  },
+  "model_action_mix": {
+    "watch": 56,
+    "replace": 12,
+    "ignore": 12
+  },
+  "llm_top_option_correct_weighted": 0.878,
+  "llm_mean_top_prob_weighted": 0.732,
+  "ece_before_cv": 0.169,
+  "ece_after_cv": 0.014,
+  "platt": {
+    "kind": "platt",
+    "a": -0.17904605421324493,
+    "b": 2.1879819583521014
+  },
+  "calibrator_saved": false
+}

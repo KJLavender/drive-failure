@@ -1,0 +1,43 @@
+{
+  "gap": {
+    "failed_drives": 6824,
+    "bb5_nonzero_at_failure": 0.7849,
+    "first_bb5_0_3_days_before_failure": 0.0305,
+    "first_bb5_4_30_days_before_failure": 0.0781,
+    "first_bb5_over_30_days_before_failure": 0.2655,
+    "bb5_already_nonzero_when_first_seen": 0.4207,
+    "no_bb5_ever": 0.2052
+  },
+  "models": [
+    {
+      "model": "full",
+      "false_alarms_per_1k_month": 1.405,
+      "recall_all": 0.503,
+      "recall_clean": 0.0741,
+      "recall_bb5_failures": 0.6203,
+      "n_all": 503,
+      "n_clean": 108,
+      "n_bb5": 395
+    },
+    {
+      "model": "no_bb5_features",
+      "false_alarms_per_1k_month": 1.479,
+      "recall_all": 0.2465,
+      "recall_clean": 0.1019,
+      "recall_bb5_failures": 0.2861,
+      "n_all": 503,
+      "n_clean": 108,
+      "n_bb5": 395
+    },
+    {
+      "model": "clean_labels_only",
+      "false_alarms_per_1k_month": 0.887,
+      "recall_all": 0.0199,
+      "recall_clean": 0.0741,
+      "recall_bb5_failures": 0.0051,
+      "n_all": 503,
+      "n_clean": 108,
+      "n_bb5": 395
+    }
+  ]
+}

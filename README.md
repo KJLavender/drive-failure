@@ -32,11 +32,11 @@ Other findings:
 - About 1 in 5 failures gives no warning. In 21% of failures, no error counter changed in the 30 days before the drive died. SMART data cannot catch those.
 - Warning earlier costs almost nothing. Looking 30 days ahead instead of 7 catches about the same share of failures (50% vs 47%), and the warnings come almost three times earlier.
 - The model has to be retrained. After three quarters without retraining, the model still ranked drives about as well. But its alarm threshold drifted: it raised 26–38% more false alarms than allowed. Retraining every quarter on all past data fixed this.
-- A model trained on one brand does not work on another. A model trained only on WDC/HGST drives raised 424 false alarms per 1,000 Seagate drives per month. Training on all brands together worked better than a separate model for each brand.
-- Part of the labels may be circular. Backblaze sometimes replaces drives before they fail, based on the same 5 counters its rule uses. Those drives are labeled as failed. Without those 5 counters, the model catches 25% instead of 50%. So they matter, but this data cannot fully separate "they predict failure" from "they caused the failed label".
+- A model trained on one brand does not work on another. A model trained only on WDC/HGST drives raised 424 false alarms per 1,000 Seagate drives per month. Training on all brands together worked better than a separate model for each brand. WDC/HGST is the hardest brand: most of its failures do show warning signs, but the model catches only 35%. Adding counters only WDC/HGST reports (such as helium level) barely helped. The reason is that the signal is small: a failing WDC/HGST drive gains about 5 bad sectors in a month, a healthy one about 2. For Seagate it is about 600 vs 30.
+- Part of the labels may be circular. Backblaze sometimes replaces drives before they fail, based on the same 5 counters its rule uses. Those drives are labeled as failed. Without those 5 counters, the model catches 25% instead of 50%. So they matter. But if Backblaze swapped drives as soon as a counter went above zero, many failures would happen within days of the first warning. Only 3% do; most drives ran for over a month with non-zero counters. That rules out the simplest version of the loop. It cannot rule out "replace when the counter keeps rising", which is exactly what the model learns.
 - Ceph's built-in predictor does worse here. Ceph is open-source storage software with its own failure predictor. At the same false-alarm rate, it caught 34% of failures within 14 days, compared with 76% for this model. Ceph's models were trained years ago on older drives, so this mostly shows what happens when a model is never retrained.
 
-Full write-ups (in Chinese): [model comparison](reports/week2.md), [drift, brands, missed failures](reports/week3.md), [Ceph, drive lifespan, small-data brands](reports/week3_extra.md), [agent](reports/agent_eval.md).
+The story behind these results: [article](writeup/article.md). Full write-ups (in Chinese): [model comparison](reports/week2.md), [drift, brands, missed failures](reports/week3.md), [Ceph, drive lifespan, small-data brands](reports/week3_extra.md), [label loop, WDC/HGST, LLM step](reports/followups.md), [agent](reports/agent_eval.md).
 
 ## How it decides what to do
 
@@ -53,8 +53,8 @@ facts → risk model + cost rule → LLM → human review queue
    - replace it if the risk is above 38%
 
    You can change the costs in `policies/costs.yaml`.
-3. Ask only when it matters. If the risk sits right on a boundary, the model is unsure. But if the two possible actions cost almost the same, a wrong pick hardly matters, so the model decides anyway. Without this rule, 15 of 60 test cases went to a human. Almost all of them were close calls between "leave it" and "watch it", where a wrong choice cost about 1% of a replacement. With the rule, 1 of 60 went to a human.
-4. Report and check. The LLM writes the report from the facts. Every point in the report has to name the fact it comes from. A checker then confirms each value and flags any number that isn't in the facts. In 30 reports, every cited value checked out and no unsupported numbers turned up. Each report took about 10 seconds and cost about $0.02. The checker only verifies numbers, though. Whether the reasoning makes sense still needs a person, and `reports/agent_human_review.csv` is the sheet for that.
+3. Ask only when it matters. If the risk sits right on a boundary, the model is unsure. But if the two possible actions cost almost the same, a wrong pick hardly matters, so the model decides anyway. Without this rule, 15 of 60 test cases went to a human. Almost all of them were close calls between "leave it" and "watch it", where a wrong choice cost about 1% of a replacement. With the rule, 1 of 60 went to a human. I also asked the LLM directly about 80 borderline drives: it told failing and healthy drives apart about as well as the model (AUC 0.78 vs 0.80), and how confident it said it was had nothing to do with how often it was right. So the LLM is mostly there to write reports, not to decide.
+4. Report and check. The LLM writes the report from the facts. Every point in the report has to name the fact it comes from. A checker then confirms each value and flags any number that isn't in the facts. In 30 reports, every cited value checked out. 4 reports worked out a percentage on their own (such as 70%), and the checker flagged those. Each report took about 10 seconds and cost about $0.03. The checker only verifies numbers, though. To check the reasoning, I had an LLM review the reports against a rubric, fixed what it found in how the facts were written, and reviewed again (details in the [article](writeup/article.md)). That review is only a reference: the reports still need a person to score them, using `reports/agent_reports_review.md` and the sheet `reports/agent_human_review.csv`.
 
 The LLM runs through the local Claude Code CLI (`claude -p`), so it uses your Claude subscription and needs no API key. The default model is Sonnet. Set `DRIVEFAIL_LLM_MODEL` to change it.
 
@@ -76,11 +76,16 @@ uv run python -m drivefail.train       # compare the rule, logistic regression a
 uv run python -m drivefail.week3       # retraining, other brands, missed failures
 uv run python -m drivefail.survival    # how long drives last, by age
 uv run python -m drivefail.transfer    # new brand with little data
+uv run python -m drivefail.circularity           # label loop check
+uv run python -m drivefail.features --v2          # extra WDC/HGST and Toshiba counters
+uv run python -m drivefail.vendor_features        # does that help WDC/HGST?
 
 uv run python -m drivefail.risk        # final model and daily risk snapshots
 uv run python -m drivefail.agent --dry-run   # try the decision flow without calling the LLM
 uv run python -m drivefail.agent       # 60 decisions and 30 reports, about $1
 uv run python -m drivefail.agent_eval
+uv run python -m drivefail.llm_tier_eval        # ask the LLM about 80 borderline drives, about $1
+uv run python -m drivefail.review --llm-judge     # review material + LLM reference scores
 uv run python -m drivefail.dashboard   # writes docs/index.html
 uv run pytest
 ```
@@ -106,8 +111,11 @@ src/drivefail/
   risk.py                               final model, probability calibration, rules
   evidence.py                           facts and sentences for the LLM
   agent.py agent_eval.py                decisions, reports, report checking
+  circularity.py vendor_features.py     label loop check, WDC/HGST experiment
+  llm_tier_eval.py review.py            is the LLM step worth it, report review material
   dashboard.py dashboard_template.html  the dashboard page
 policies/                               decision settings and costs
+writeup/                                article (English and Chinese)
 reports/                                results and charts
 scripts/                                data download, Ceph scoring
 tests/

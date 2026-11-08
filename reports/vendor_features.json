@@ -1,0 +1,174 @@
+{
+  "results": [
+    {
+      "features": "v1",
+      "threshold": "global",
+      "vendor": "all",
+      "false_alarms_per_1k_month": 1.405,
+      "recall": 0.503,
+      "mean_lead_days": 18.8,
+      "n_failures": 503,
+      "pr_auc": 0.2064
+    },
+    {
+      "features": "v1",
+      "threshold": "global",
+      "vendor": "Seagate",
+      "false_alarms_per_1k_month": 1.968,
+      "recall": 0.6618,
+      "mean_lead_days": 18.7,
+      "n_failures": 204,
+      "pr_auc": 0.2587
+    },
+    {
+      "features": "v1",
+      "threshold": "global",
+      "vendor": "Toshiba",
+      "false_alarms_per_1k_month": 1.46,
+      "recall": 0.458,
+      "mean_lead_days": 20.1,
+      "n_failures": 131,
+      "pr_auc": 0.1835
+    },
+    {
+      "features": "v1",
+      "threshold": "global",
+      "vendor": "WDC/HGST",
+      "false_alarms_per_1k_month": 0.805,
+      "recall": 0.3452,
+      "mean_lead_days": 17.7,
+      "n_failures": 168,
+      "pr_auc": 0.1732
+    },
+    {
+      "features": "v1",
+      "threshold": "per_vendor",
+      "vendor": "all",
+      "false_alarms_per_1k_month": 1.306,
+      "recall": 0.4851,
+      "mean_lead_days": 18.6,
+      "n_failures": 503,
+      "pr_auc": 0.2064
+    },
+    {
+      "features": "v1",
+      "threshold": "per_vendor",
+      "vendor": "Seagate",
+      "false_alarms_per_1k_month": 0.606,
+      "recall": 0.5735,
+      "mean_lead_days": 18.0,
+      "n_failures": 204,
+      "pr_auc": 0.2587
+    },
+    {
+      "features": "v1",
+      "threshold": "per_vendor",
+      "vendor": "Toshiba",
+      "false_alarms_per_1k_month": 2.117,
+      "recall": 0.4809,
+      "mean_lead_days": 20.7,
+      "n_failures": 131,
+      "pr_auc": 0.1835
+    },
+    {
+      "features": "v1",
+      "threshold": "per_vendor",
+      "vendor": "WDC/HGST",
+      "false_alarms_per_1k_month": 1.171,
+      "recall": 0.381,
+      "mean_lead_days": 17.7,
+      "n_failures": 168,
+      "pr_auc": 0.1732
+    },
+    {
+      "features": "v2",
+      "threshold": "global",
+      "vendor": "all",
+      "false_alarms_per_1k_month": 1.232,
+      "recall": 0.5169,
+      "mean_lead_days": 19.0,
+      "n_failures": 503,
+      "pr_auc": 0.2091
+    },
+    {
+      "features": "v2",
+      "threshold": "global",
+      "vendor": "Seagate",
+      "false_alarms_per_1k_month": 1.06,
+      "recall": 0.6569,
+      "mean_lead_days": 18.8,
+      "n_failures": 204,
+      "pr_auc": 0.2545
+    },
+    {
+      "features": "v2",
+      "threshold": "global",
+      "vendor": "Toshiba",
+      "false_alarms_per_1k_month": 1.168,
+      "recall": 0.4962,
+      "mean_lead_days": 19.9,
+      "n_failures": 131,
+      "pr_auc": 0.1925
+    },
+    {
+      "features": "v2",
+      "threshold": "global",
+      "vendor": "WDC/HGST",
+      "false_alarms_per_1k_month": 1.464,
+      "recall": 0.3631,
+      "mean_lead_days": 18.4,
+      "n_failures": 168,
+      "pr_auc": 0.1778
+    },
+    {
+      "features": "v2",
+      "threshold": "per_vendor",
+      "vendor": "all",
+      "false_alarms_per_1k_month": 1.528,
+      "recall": 0.4891,
+      "mean_lead_days": 18.9,
+      "n_failures": 503,
+      "pr_auc": 0.2091
+    },
+    {
+      "features": "v2",
+      "threshold": "per_vendor",
+      "vendor": "Seagate",
+      "false_alarms_per_1k_month": 0.53,
+      "recall": 0.5588,
+      "mean_lead_days": 17.7,
+      "n_failures": 204,
+      "pr_auc": 0.2545
+    },
+    {
+      "features": "v2",
+      "threshold": "per_vendor",
+      "vendor": "Toshiba",
+      "false_alarms_per_1k_month": 2.555,
+      "recall": 0.542,
+      "mean_lead_days": 21.2,
+      "n_failures": 131,
+      "pr_auc": 0.1925
+    },
+    {
+      "features": "v2",
+      "threshold": "per_vendor",
+      "vendor": "WDC/HGST",
+      "false_alarms_per_1k_month": 1.464,
+      "recall": 0.3631,
+      "mean_lead_days": 18.4,
+      "n_failures": 168,
+      "pr_auc": 0.1778
+    }
+  ],
+  "v2_new_feature_gain_share": {
+    "s196": 0.0356,
+    "s241_d30": 0.0138,
+    "s241_d7": 0.0102,
+    "s242_d30": 0.0042,
+    "n2": 0.0032,
+    "s241": 0.0029,
+    "s242": 0.0027,
+    "s196_d30": 0.0026
+  }
+}

@@ -165,8 +165,12 @@ def trend_sentences(ev: dict) -> list[str]:
         parts = [f"SMART {a}（{s['name']}）目前 {s['current']:g}"]
         if s["change_7d"]:
             parts.append(f"過去 7 天增加 {s['change_7d']:g}")
+        elif s["change_30d"]:
+            parts.append("過去 7 天沒有增加")  # 明講，避免被寫成「持續惡化」
         if s["change_30d"] and s["change_30d"] != s["change_7d"]:
             parts.append(f"過去 30 天增加 {s['change_30d']:g}")
+        if not s["change_7d"] and not s["change_30d"]:
+            parts.append("過去 30 天沒有變化")
         if s["first_nonzero_date"]:
             parts.append(f"首次出現於 {s['first_nonzero_date']}" + ("（7 天內新出現）" if s["new_in_7d"] else ""))
         out.append("，".join(parts) + "。")
@@ -186,7 +190,9 @@ def trend_sentences(ev: dict) -> list[str]:
     if m["model_afr_pct"] is not None:
         out.append(f"同型號年化故障率 {m['model_afr_pct']:g}%。")
     sc = ev["similar_cases"]
-    out.append(f"最相似的 {sc['k']} 個歷史案例中，依機群比例還原後 {sc['failed_within_30d_share']:.1%} 在 30 天內故障。")
+    # 原始數量與還原比例一起講：健康樣本是 1/10 抽樣，原始數量會高估（第一版只給還原比例，報告與評分者都誤讀成矛盾）
+    out.append(f"最相似的 {sc['k']} 個歷史案例中有 {sc['failed_neighbors']} 個在 30 天內故障；"
+               f"因為訓練資料裡健康硬碟只抽了 1/10，依整個機群的比例還原後約為 {sc['failed_within_30d_share']:.1%}。")
     return out
 
 

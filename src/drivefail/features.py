@@ -30,11 +30,20 @@ NORMALIZED = [1, 3, 7]
 # Backblaze 官方用來判斷故障的 5 個指標（標籤循環消融用）
 BACKBLAZE_FIVE = [5, 187, 188, 197, 198]
 
+# v2（--v2）：WDC/HGST 與 Toshiba 才有回報的指標，Seagate 全無
+#   196 重新配置事件次數；2／8 讀取與尋軌效能；22 氦氣濃度（WDC/HGST）；23／24 氦氣狀態（Toshiba）
+V2_COUNTERS = [196]
+V2_NORMALIZED = [2, 8, 22]
+V2_RAW = [23, 24]
+VENDOR_CODE_SQL = """CASE WHEN model_norm LIKE 'ST%' OR model_norm LIKE 'Seagate%' THEN 0
+    WHEN model_norm LIKE 'TOSHIBA%' THEN 1
+    WHEN regexp_matches(model_norm, '^(HGST|WUH|HUH|HMS|WDC)') THEN 2 ELSE 3 END"""
 
-def _feature_select(available: set[str]) -> str:
+
+def _feature_select(available: set[str], v2: bool = False) -> str:
     cols = []
     w = "PARTITION BY serial_number ORDER BY date RANGE BETWEEN INTERVAL {n} DAYS PRECEDING AND CURRENT ROW"
-    for a in COUNTERS:
+    for a in COUNTERS + (V2_COUNTERS if v2 else []):
         c = f"smart_{a}_raw"
         if c not in available:
             continue
@@ -51,7 +60,7 @@ def _feature_select(available: set[str]) -> str:
         c = f"smart_{a}_raw"
         if c in available:
             cols.append(f"regr_slope({c}, epoch(date) / 86400) OVER ({w.format(n=30)}) AS s{a}_slope30")
-    for a in NORMALIZED:
+    for a in NORMALIZED + (V2_NORMALIZED if v2 else []):
         c = f"smart_{a}_normalized"
         if c in available:
             cols += [f"{c} AS n{a}", f"{c} - max({c}) OVER ({w.format(n=30)}) AS n{a}_d30"]
@@ -63,10 +72,16 @@ def _feature_select(available: set[str]) -> str:
         ]
     if "smart_9_raw" in available:
         cols.append("smart_9_raw / 24.0 AS power_on_days")
+    if v2:
+        for a in V2_RAW:
+            c = f"smart_{a}_raw"
+            if c in available:
+                cols += [f"{c} AS s{a}", f"{c} - min({c}) OVER ({w.format(n=30)}) AS s{a}_d30"]
+        cols.append(f"{VENDOR_CODE_SQL} AS vendor_code")
     return ",\n        ".join(cols)
 
 
-def build_features(con: duckdb.DuckDBPyConnection, healthy_rate: int = HEALTHY_RATE) -> None:
+def build_features(con: duckdb.DuckDBPyConnection, healthy_rate: int = HEALTHY_RATE, v2: bool = False) -> None:
     available = {r[0] for r in con.execute("DESCRIBE raw_daily").fetchall()}
     data_end = con.execute("SELECT max(last_date) FROM drives").fetchone()[0]
     con.execute(
@@ -87,7 +102,7 @@ def build_features(con: duckdb.DuckDBPyConnection, healthy_rate: int = HEALTHY_R
         feat AS (
             SELECT serial_number, date, model_norm AS model,
                 capacity_bytes / 1e12 AS capacity_tb,
-                {_feature_select(available)}
+                {_feature_select(available, v2)}
             FROM base
         )
         SELECT f.*,
@@ -102,10 +117,11 @@ def build_features(con: duckdb.DuckDBPyConnection, healthy_rate: int = HEALTHY_R
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--healthy-rate", type=int, default=HEALTHY_RATE)
+    ap.add_argument("--v2", action="store_true", help="加上 WDC/HGST、Toshiba 專屬指標與廠牌代碼 → features_v2.parquet")
     args = ap.parse_args()
     con = connect(memory_limit="7GB")
-    build_features(con, args.healthy_rate)
-    out = DERIVED_DIR / "features.parquet"
+    build_features(con, args.healthy_rate, args.v2)
+    out = DERIVED_DIR / ("features_v2.parquet" if args.v2 else "features.parquet")
     con.execute(f"COPY features TO '{out.as_posix()}' (FORMAT parquet, COMPRESSION zstd)")
     print(con.execute(
         "SELECT count(*) AS rows, count(DISTINCT serial_number) AS drives, "
