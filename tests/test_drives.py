@@ -5,6 +5,7 @@ import pandas as pd
 
 from drivefail.db import register_daily
 from drivefail.drives import build_drives, quality_summary
+from drivefail.stats import afr_by_model
 
 D0 = date(2025, 1, 1)
 
@@ -52,3 +53,11 @@ def test_labels_and_quality():
     assert q["vanished_without_failure"] == 2        # gone, dup
     assert q["right_censored"] == 3                  # healthy, gappy, ssd
     assert q["serial_collisions"] == 0
+
+
+def test_afr_before_ignores_later_failures():
+    con = _con(_rows("a", "ST8000DM002", range(100), fail_day=99) + _rows("b", "ST8000DM002", range(50), fail_day=49))
+    everything = afr_by_model(con, min_days=1, min_drives=1).iloc[0]
+    early = afr_by_model(con, min_days=1, min_drives=1, before=D0 + timedelta(60)).iloc[0]
+    assert (everything.failures, everything.drive_days) == (2, 150)
+    assert (early.failures, early.drive_days) == (1, 110)

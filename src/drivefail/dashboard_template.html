@@ -176,7 +176,7 @@ function detail() {
   const report = r ? `<h2>Agent 報告 <span class="muted">（${r.latency_s}s，$${r.cost_usd.toFixed(3)}，忠實度 ${(r.faithfulness.faithfulness_precision * 100).toFixed(0)}%）</span></h2>
     <p><b>${esc(r.headline)}</b></p>
     <ul>${r.findings.map((f, i) => `<li class="${r.checked[i] ? "ok" : "bad"}">${esc(f.claim)} <span class="muted">[${esc(f.evidence_key)}]</span></li>`).join("")}</ul>
-    <p>${esc(r.risk_explanation)}</p>
+    <p><span style="white-space:pre-line">${esc(r.risk_explanation).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")}</span></p>
     ${r.next_steps.length ? `<b>下一步</b><ul>${r.next_steps.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : ""}
     ${r.faithfulness.unsupported_numbers.length ? `<p class="muted">找不到出處的數字：${r.faithfulness.unsupported_numbers.join("、")}</p>` : ""}`
     : `<p class="muted">這個案例沒有產生報告（只抽 30 份）。</p>`;

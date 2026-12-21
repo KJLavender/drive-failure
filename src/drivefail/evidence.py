@@ -55,10 +55,10 @@ class EvidenceBuilder:
         self.con = duckdb.connect()
         self.con.execute("SET memory_limit='4GB'")
         self.feats = (DERIVED_DIR / "features.parquet").as_posix()
-        afr = pd.read_csv(REPORTS_DIR / "afr_by_model.csv")
-        self.model_afr = dict(zip(afr.model, afr.afr_pct))
-        errors = json.loads((REPORTS_DIR / "week3_errors.json").read_text(encoding="utf-8"))
-        self.vendor_stats = {v["vendor"]: v for v in errors["by_vendor"]}
+        # 只用測試期之前的統計，不讓報告看到快照之後才知道的事
+        bg = json.loads((REPORTS_DIR / "background.json").read_text(encoding="utf-8"))
+        self.model_afr = bg["model_afr_pct"]
+        self.vendor_stats = {v["vendor"]: v for v in bg["by_vendor"]}
         # 錯誤計數器全讀不到的那天，之後 30 天的故障率（依權重還原）；只用測試期之前的資料
         missing = " AND ".join(f"s{a} IS NULL" for a in (5, 187, 197))
         self.missing_fail_rate = float(self.con.execute(
@@ -123,11 +123,15 @@ class EvidenceBuilder:
             cur, d7, d30 = _f(r[col]), _f(r.get(f"{col}_d7")), _f(r.get(f"{col}_d30"))
             if not (cur or d7 or d30):
                 continue  # 全為 0 的指標不列
-            nz = hist.loc[hist[col] > 0, "date"]
+            seen = hist.loc[hist[col].notna(), ["date", col]]
+            nz = seen.loc[seen[col] > 0, "date"]
+            # 第一筆紀錄就不是 0：真正開始的日期看不到，不能說「首次出現於」資料起始日
+            from_start = len(nz) > 0 and nz.iloc[0] == seen.date.iloc[0]
             smart[str(a)] = {
                 "name": SMART_NAMES.get(a, ""), "current": cur, "change_7d": d7, "change_30d": d30,
-                "first_nonzero_date": str(pd.Timestamp(nz.iloc[0]).date()) if len(nz) else None,
-                "new_in_7d": bool(r.get(f"{col}_new7") == 1),
+                "first_nonzero_date": str(pd.Timestamp(nz.iloc[0]).date()) if len(nz) and not from_start else None,
+                "nonzero_since_first_record": bool(from_start),
+                "new_in_7d": bool(r.get(f"{col}_new7") == 1) and not from_start,
             }
 
         smart_missing = all(pd.isna(r.get(f"s{a}")) for a in ERROR_COUNTERS)
@@ -173,6 +177,8 @@ def trend_sentences(ev: dict) -> list[str]:
             parts.append("過去 30 天沒有變化")
         if s["first_nonzero_date"]:
             parts.append(f"首次出現於 {s['first_nonzero_date']}" + ("（7 天內新出現）" if s["new_in_7d"] else ""))
+        elif s["nonzero_since_first_record"]:
+            parts.append("最早的紀錄就已經不是 0，開始時間不明")
         out.append("，".join(parts) + "。")
     sm = ev["smart_missing"]
     if sm["all_error_counters_missing"]:

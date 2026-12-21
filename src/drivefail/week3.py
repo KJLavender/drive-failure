@@ -116,9 +116,9 @@ def cross_vendor(con) -> pd.DataFrame:
 
 # ---------- 錯誤案例 + 信賴區間 ----------
 
-def error_analysis(con) -> dict:
-    m, va = _fit(con, None, VALID_START, VALID_START, TEST_START)
-    te = load_split(con, TEST_START, None, holdout=True)
+def error_analysis(con, valid_start=VALID_START, test_start=TEST_START, test_end=None) -> dict:
+    m, va = _fit(con, None, valid_start, valid_start, test_start)
+    te = load_split(con, test_start, test_end, holdout=True)
     s_va, s = m.predict(va), m.predict(te)
     thr = threshold_for_budget(va, s_va, BUDGET)
     out = {"operating_point": operating_point(te, s, thr, H), **bootstrap_ci(te, s, thr, H)}

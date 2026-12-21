@@ -61,11 +61,11 @@ A prediction is only the first step. The real decision is whether to replace the
 
 I used a simple cost model. An unexpected failure costs 5 times as much as replacing a drive early. Watching a drive costs little, and if it does fail, the loss is cut in half because a spare is ready. With these numbers: leave it if the predicted risk is below 2%, watch it between 2% and 38%, replace it above 38%.
 
-Under these costs, following this rule lowers the total cost by 22% compared with doing nothing. Following Backblaze's rule costs 15 times as much as doing nothing. The conclusion holds when a failure costs anywhere from 3 to 20 times a replacement.
+Under these costs, following this rule lowers the total cost by 24% compared with doing nothing. Following Backblaze's rule costs about 4 times as much as doing nothing over the four monthly checks I tested. Nearly all of that is the first month, when it replaces about 8% of the fleet at once. If a failure costs anywhere from 3 to 20 times a replacement, the model still saves money and Backblaze's rule still costs more than doing nothing, though at 20 times the gap is small (1.3 times).
 
 The decision flow reuses judge-core from an earlier project of mine. Cheap checks go first, unclear cases go to an LLM, and anything the LLM is unsure about goes to a person.
 
-In the first version, 15 out of 60 cases went to a person. Nearly all were "leave it" vs "watch it", where a wrong call cost about 1% of a replacement. That is not worth a person's time. So I added a rule: if two actions differ in expected cost by less than 0.02, just pick the cheaper one. After that, only 1 of 60 went to a person, the one case where the choice really mattered.
+In the first version, 15 out of 60 cases went to a person. Nearly all were "leave it" vs "watch it", where a wrong call cost about 1% of a replacement. That is not worth a person's time. So I added a rule: if two actions differ in expected cost by less than 0.02, just pick the cheaper one. After that, between 0 and 2 of 60 went to a person, depending on the run, since the LLM's answers vary a little.
 
 I also wanted to know whether the LLM judges these borderline cases better than the model. I asked it about 80 borderline drives. It separated failing from healthy drives about as well as the model (AUC 0.78 vs 0.80), and its answers closely tracked the model's probability. How sure the LLM said it was also had nothing to do with how often it was right. For this decision, the LLM adds little.
 
@@ -73,7 +73,7 @@ I also wanted to know whether the LLM judges these borderline cases better than 
 
 Where the LLM helps is writing: turning a pile of numbers into something an operator can read. I never let it read raw SMART values. Code works out the facts first, such as which counters are rising, since when, and how the 20 most similar past drives turned out. It then hands the LLM short sentences built from them.
 
-Every point in the report has to name the fact it comes from. A checker confirms each value and looks for any number in the text that does not appear in the facts. Across 30 reports, every cited value matched and no unsupported numbers showed up. Each report took about 10 seconds and 2 cents.
+Every point in the report has to name the fact it comes from. A checker confirms each value and looks for any number in the text that does not appear in the facts. Across the final 30 reports, every cited value matched and no unsupported numbers showed up. Each report took about 12 seconds and 3 cents.
 
 Correct numbers do not mean correct reasoning, though. I also had an LLM review the 30 reports against a rubric. It found two recurring problems, and both came from facts I had written unclearly:
 
@@ -86,7 +86,13 @@ The second fix said: explain why the two numbers differ, but if the adjusted sha
 
 That difference needs care. When the reviewer scored the same 30 reports a second time, 30% of the scores changed, although the average moved by only 0.03. So 3.63 to 3.77 is a weak improvement at best. The change in the kinds of problems is more reliable: reports flagged for overstating a worsening trend went from 5 to 0, and "calling a contradiction the same thing" did not come back.
 
-There was a new side effect: 4 reports worked out raw percentages such as "70%" on their own. Those numbers are not in the facts, and the checker flagged them.
+There was a new side effect: some reports worked out raw percentages such as "70%" on their own. Those numbers are not in the facts. The checker flagged 4 reports.
+
+It should have flagged 7. When I fed the checker random numbers, it accepted 64% of the two-digit ones. It allowed a 5% error, it counted pieces of dates as matches, and it skipped any number written right after a Chinese character. The new version only allows rounding, and lets 10% of random two-digit numbers through. When I changed numbers in the reports on purpose, it caught 85%.
+
+I then fixed one more unclear fact ("first seen on 2025-01-01", which was only the day the data starts) and wrote the 30 reports again. The stricter checker caught something new right away: 7 reports mentioned today's date. The command-line tool tells the LLM what day it is, so it had started warning that the data was old. After one more line in the instructions and another run, nothing was flagged.
+
+I also found that two background numbers in the facts came from the test period itself: how often each model fails, and how many failures the model catches for each brand. A report written in March should not know what happened in May. The prediction model never used them, but I now compute them from 2025 data only and wrote the reports one last time. The review scores above are from before these last changes.
 
 The LLM review is only a reference. A person still has to score these 30 reports.
 
@@ -97,6 +103,7 @@ A few mistakes would have changed the conclusions if I had not caught them:
 - LightGBM first scored worse than the simple rule. The data already had sampling weights, and I also turned on a setting that up-weights failures. Together they pushed many predictions to exactly 1.0, so no threshold could split them.
 - The model got worse after the very first training round. Each failed drive contributes almost 30 nearly identical rows, so the model was memorizing those drives. Limiting model complexity fixed it.
 - In the first cost comparison, the new rule looked more expensive. Failed drives were 10 times over-represented in the sample, and I forgot to undo that when averaging.
+- The cost comparison charged Backblaze's rule for replacing the same drive again every month, which made it look 15 times as expensive as doing nothing. A drive is only replaced once. The real figure is about 4 times.
 - The report checker read -1.492 as 1.492 and flagged it as unsupported.
 - The first time the LLM reviewed the reports, I gave it only part of the facts, so it marked well-supported claims as made up.
 

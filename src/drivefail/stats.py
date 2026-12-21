@@ -5,6 +5,8 @@ Backblaze 公式：AFR = 故障數 / (drive_days / 365) × 100%
 門檻沿用 Backblaze 慣例：drive_days ≥ 10,000 且 ≥ 100 顆。
 """
 
+from datetime import date
+
 import duckdb
 
 from drivefail.db import connect
@@ -14,12 +16,12 @@ AFR_SQL = """
 WITH dd AS (
     SELECT model_norm AS model, media, count(*) AS drive_days,
            count(DISTINCT serial_number) AS n_drives
-    FROM daily GROUP BY ALL
+    FROM daily WHERE date < DATE '{before}' GROUP BY ALL
 ),
 f AS (
     SELECT model, count(*) FILTER (WHERE failed) AS failures,
            count(*) FILTER (WHERE failed AND days_after_fail = 0) AS failures_strict
-    FROM drives GROUP BY model
+    FROM drives WHERE first_fail_date < DATE '{before}' GROUP BY model
 )
 SELECT dd.model, dd.media, dd.n_drives, dd.drive_days,
     coalesce(f.failures, 0) AS failures,
@@ -31,8 +33,10 @@ ORDER BY dd.n_drives DESC
 """
 
 
-def afr_by_model(con: duckdb.DuckDBPyConnection, min_days: int = 10_000, min_drives: int = 100):
-    return con.execute(AFR_SQL.format(min_days=min_days, min_drives=min_drives)).df()
+def afr_by_model(con: duckdb.DuckDBPyConnection, min_days: int = 10_000, min_drives: int = 100,
+                 before: date = date.max):
+    """before：只用這天之前的資料（給 background.py，避免用到測試期）。"""
+    return con.execute(AFR_SQL.format(min_days=min_days, min_drives=min_drives, before=before)).df()
 
 
 def afr_overall(con: duckdb.DuckDBPyConnection):

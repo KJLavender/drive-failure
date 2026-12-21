@@ -53,12 +53,12 @@ facts → risk model + cost rule → LLM → human review queue
    - replace it if the risk is above 38%
 
    You can change the costs in `policies/costs.yaml`.
-3. Ask only when it matters. If the risk sits right on a boundary, the model is unsure. But if the two possible actions cost almost the same, a wrong pick hardly matters, so the model decides anyway. Without this rule, 15 of 60 test cases went to a human. Almost all of them were close calls between "leave it" and "watch it", where a wrong choice cost about 1% of a replacement. With the rule, 1 of 60 went to a human. I also asked the LLM directly about 80 borderline drives: it told failing and healthy drives apart about as well as the model (AUC 0.78 vs 0.80), and how confident it said it was had nothing to do with how often it was right. So the LLM is mostly there to write reports, not to decide.
-4. Report and check. The LLM writes the report from the facts. Every point in the report has to name the fact it comes from. A checker then confirms each value and flags any number that isn't in the facts. In 30 reports, every cited value checked out. 4 reports worked out a percentage on their own (such as 70%), and the checker flagged those. Each report took about 10 seconds and cost about $0.03. The checker only verifies numbers, though. To check the reasoning, I had an LLM review the reports against a rubric, fixed what it found in how the facts were written, and reviewed again (details in the [article](writeup/article.md)). That review is only a reference: the reports still need a person to score them, using `reports/agent_reports_review.md` and the sheet `reports/agent_human_review.csv`.
+3. Ask only when it matters. If the risk sits right on a boundary, the model is unsure. But if the two possible actions cost almost the same, a wrong pick hardly matters, so the model decides anyway. Without this rule, 15 of 60 test cases went to a human. Almost all of them were close calls between "leave it" and "watch it", where a wrong choice cost about 1% of a replacement. With the rule, between 0 and 2 of 60 went to a human, depending on the run, since the LLM's answers vary a little. I also asked the LLM directly about 80 borderline drives: it told failing and healthy drives apart about as well as the model (AUC 0.78 vs 0.80), and how confident it said it was had nothing to do with how often it was right. So the LLM is mostly there to write reports, not to decide.
+4. Report and check. The LLM writes the report from the facts. Every point in the report has to name the fact it comes from. A checker then confirms each value and flags numbers it can't find in the facts, allowing only for rounding. In 30 reports, every cited value checked out and nothing was flagged. The checker is not perfect: when I changed numbers in the reports on purpose, it caught 85% of them. The rest happened to match some other fact. Each report took about 12 seconds and cost about $0.03. The checker only verifies numbers, though. To check the reasoning, I had an LLM review the reports against a rubric, fixed what it found in how the facts were written, and reviewed again (details in the [article](writeup/article.md)). That review is only a reference: the reports still need a person to score them, using `reports/agent_reports_review.md` and the sheet `reports/agent_human_review.csv`.
 
 The LLM runs through the local Claude Code CLI (`claude -p`), so it uses your Claude subscription and needs no API key. The default model is Sonnet. Set `DRIVEFAIL_LLM_MODEL` to change it.
 
-Under the default costs, following these decisions lowers the total cost by 22% compared with doing nothing. Following Backblaze's rule costs 15 times more than doing nothing. This holds whether a failure costs 3 times or 20 times as much as a replacement.
+Under the default costs, following these decisions lowers the total cost by 24% compared with doing nothing. Following Backblaze's rule costs about 4 times as much as doing nothing over the four monthly checks I tested. Nearly all of that comes from the first month, when it replaces about 8% of the fleet at once. If a failure costs anywhere from 3 to 20 times as much as a replacement, the model still saves 18–43%, and Backblaze's rule still costs more than doing nothing (7 times as much at the low end, 1.3 times at the high end).
 
 ## Run it
 
@@ -81,6 +81,7 @@ uv run python -m drivefail.features --v2          # extra WDC/HGST and Toshiba c
 uv run python -m drivefail.vendor_features        # does that help WDC/HGST?
 
 uv run python -m drivefail.risk        # final model and daily risk snapshots
+uv run python -m drivefail.background  # background numbers for the reports, 2025 data only
 uv run python -m drivefail.agent --dry-run   # try the decision flow without calling the LLM
 uv run python -m drivefail.agent       # 60 decisions and 30 reports, about $1
 uv run python -m drivefail.agent_eval
@@ -110,6 +111,7 @@ src/drivefail/
   survival.py ceph_baseline.py          drive lifespan, Ceph comparison
   risk.py                               final model, probability calibration, rules
   evidence.py                           facts and sentences for the LLM
+  background.py                         background numbers for the facts, 2025 data only
   agent.py agent_eval.py                decisions, reports, report checking
   circularity.py vendor_features.py     label loop check, WDC/HGST experiment
   llm_tier_eval.py review.py            is the LLM step worth it, report review material

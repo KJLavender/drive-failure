@@ -4,7 +4,9 @@
 健康硬碟依抽樣權重還原到整個機群，結果以「每 1000 顆硬碟、每個快照」表示。
 """
 
+import hashlib
 import json
+from pathlib import Path
 
 import duckdb
 import numpy as np
@@ -17,19 +19,26 @@ from drivefail.features import BACKBLAZE_FIVE
 
 
 def _cost_per_1k(actions: pd.Series, snaps: pd.DataFrame, c: dict) -> dict:
-    cost = np.array([realized_cost(a, f, c) for a, f in zip(actions, snaps.failed_within_30d)])
+    """依序走過每個快照。一顆硬碟換掉之後就離開機群，之後的快照不再對它收費。
+
+    （第一版每個快照都重算一次換碟，同一顆被 Backblaze 規則警告的硬碟最多收了 4 次換碟費。）
+    """
+    date = pd.to_datetime(snaps.date)
+    rep_date = date.where(actions == "replace").groupby(snaps.serial_number).transform("min")
+    active = (rep_date.isna() | (date <= rep_date)).to_numpy()
     w = snaps.weight.to_numpy()
-    n_snap = snaps.date.nunique()
-    fails = snaps.failed_within_30d.to_numpy()
-    rep = (actions == "replace").to_numpy()
-    watch = (actions == "watch").to_numpy()
-    per1k = 1000 / (w.sum() / n_snap)
+    fails = snaps.failed_within_30d.to_numpy(bool)
+    rep = (actions == "replace").to_numpy() & active
+    watch = (actions == "watch").to_numpy() & active
+    cost = np.array([realized_cost(a, f, c) for a, f in zip(actions, fails)]) * active
+    per1k = 1000 / w.sum()  # 每 1000 顆、每個快照（約一個月）
+    prevented = fails & (rep_date <= date).to_numpy()
     return {
-        "cost_per_1k_drives": round(float((cost * w).sum() / n_snap * per1k), 2),
-        "replacements_per_1k": round(float((rep * w).sum() / n_snap * per1k), 2),
-        "watched_per_1k": round(float((watch * w).sum() / n_snap * per1k), 2),
-        "failures_replaced_in_advance": f"{(rep & fails).sum()}/{fails.sum()}",
-        "replace_precision": round(float(fails[rep].mean()), 3) if rep.any() else None,
+        "cost_per_1k_drives": round(float((cost * w).sum() * per1k), 2),
+        "replacements_per_1k": round(float((rep * w).sum() * per1k), 2),
+        "watched_per_1k": round(float((watch * w).sum() * per1k), 2),
+        "failures_replaced_in_advance": f"{prevented.sum()}/{fails.sum()}",
+        "replace_precision": round(float(np.average(fails[rep], weights=w[rep])), 3) if rep.any() else None,
     }
 
 
@@ -108,6 +117,38 @@ def recheck_faithfulness() -> pd.DataFrame:
     return r
 
 
+SCORE_COLS = ["evidence_correct_1to5", "recommendation_reasonable_1to5", "notes"]
+
+
+def save_review_sheet(sheet: pd.DataFrame, path: Path) -> None:
+    """寫人工評分表，保留已經填好的分數。
+
+    用 report_id（報告內容的雜湊）對應，報告改過就不沿用舊分數；
+    有分數對不到現在的報告時，先把整份舊表另存，不直接蓋掉。
+    """
+    sheet = sheet.copy()
+    if path.exists():
+        try:
+            old = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+        except UnicodeDecodeError:  # 繁中 Windows 的 Excel 可能存成 Big5
+            old = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="cp950")
+        for col in ["report_id", *SCORE_COLS]:
+            if col not in old:
+                old[col] = ""
+        scored = old[(old[SCORE_COLS] != "").any(axis=1)]
+        saved = scored.drop_duplicates("report_id").set_index("report_id")
+        for i, rid in sheet["report_id"].items():
+            if rid in saved.index:
+                sheet.loc[i, SCORE_COLS] = saved.loc[rid, SCORE_COLS].to_numpy()
+        if not scored.report_id.isin(sheet.report_id).all():
+            n = 1
+            while (backup := path.with_name(f"{path.stem}_old{n}.csv")).exists():
+                n += 1
+            path.replace(backup)
+            print(f"有評分對不到現在的報告，舊評分表已另存為 {backup.name}")
+    sheet.to_csv(path, index=False, encoding="utf-8-sig")
+
+
 def report_summary() -> tuple[dict, pd.DataFrame]:
     r = recheck_faithfulness()
     stats = {
@@ -123,7 +164,8 @@ def report_summary() -> tuple[dict, pd.DataFrame]:
     rows = []
     for case in r.case:
         rep = json.loads((AGENT_DIR / f"case_{case:03d}_report.json").read_text(encoding="utf-8"))
-        rows.append({"case": case, "headline": rep["report"]["headline"],
+        rid = hashlib.sha1(json.dumps(rep["report"], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:8]
+        rows.append({"case": case, "report_id": rid, "headline": rep["report"]["headline"],
                      "recommendation": rep["report"]["recommendation"],
                      "evidence_correct_1to5": "", "recommendation_reasonable_1to5": "", "notes": ""})
     return stats, pd.DataFrame(rows)
@@ -138,14 +180,15 @@ def main() -> None:
     v1_dir = AGENT_DIR.parent / "agent_v1"
     v1 = cascade_summary(c, v1_dir)[1] if (v1_dir / "decisions.csv").exists() else None
     rstats, sheet = report_summary()
-    sheet.to_csv(REPORTS_DIR / "agent_human_review.csv", index=False, encoding="utf-8-sig")
+    save_review_sheet(sheet, REPORTS_DIR / "agent_human_review.csv")
     lo, hi = boundaries(c)
     md = [
         "# Agent 評估", "",
         f"成本模型（policies/costs.yaml）：換碟 {c['replace_cost']}、非計畫故障 {c['failure_cost']}、"
         f"觀察 {c['watch_cost']}（故障時省 {c['watch_mitigation']:.0%}）→ p < {lo:.0%} 忽略、"
         f"{lo:.0%}–{hi:.0%} 觀察、> {hi:.0%} 換碟。", "",
-        "## 1. 決策策略的事後成本（所有快照硬碟，依權重還原）", pol.to_markdown(index=False), "",
+        "## 1. 決策策略的事後成本（4 個快照，依權重還原）", "",
+        "每 1000 顆硬碟、每個快照（約一個月）的平均。硬碟換掉後就離開機群，後面的快照不再重複收費。", "", pol.to_markdown(index=False), "",
         "### 成本敏感度（非計畫故障成本 = 換碟的幾倍）", sens.to_markdown(index=False), "",
         "## 2. Cascade（每區抽 20 顆）", by_tier.to_markdown(index=False), "",
         "```json", json.dumps(cstats, indent=2, ensure_ascii=False), "```", "",
