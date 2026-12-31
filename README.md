@@ -40,7 +40,7 @@ The story behind these results: [article](writeup/article.md). Full write-ups (i
 
 ## How it decides what to do
 
-The decision step reuses judge-core from my [ops-judge](https://github.com/KJLavender/ops-judge) project. Easy cases are settled by cheap steps. Only unclear ones move on to more expensive steps:
+The decision step uses my [judge-core](https://github.com/KJLavender/judge-core) package. Easy cases are settled by cheap steps. Only unclear ones move on to more expensive steps:
 
 ```
 facts → risk model + cost rule → LLM → human review queue
