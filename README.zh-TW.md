@@ -40,7 +40,7 @@ Backblaze 的規則抓得比較多，但它會對 8% 的硬碟發警告，而這
 
 ## 它怎麼決定要做什麼
 
-決策這一步沿用我 [ops-judge](https://github.com/KJLavender/ops-judge) 專案裡的 judge-core。簡單的案例用便宜的步驟解決，只有看不清楚的才往後送到比較貴的步驟：
+決策這一步用的是我的套件 [judge-core](https://github.com/KJLavender/judge-core)。簡單的案例用便宜的步驟解決，只有看不清楚的才往後送到比較貴的步驟：
 
 ```
 整理事實 → 風險模型 + 成本規則 → LLM → 人工審核佇列
